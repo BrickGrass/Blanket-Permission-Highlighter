@@ -16,8 +16,6 @@ const bp_settings_html = `
             <label for="enable-orphan-bp">Enable Treating The AO3 <a href="/users/orphan_account">orphan_account</a> As Having Blanket Permission</label><br>
             <input type="color" id="colour" name="colour">
             <label for="colour">Choose Highlight Colour</label><br>
-            <input type="text" id="additional-users" name="additional-users">
-            <label for="additional-users">Highlight Additional Users</label><br>
         </form>
         <button id="bp-settings-close">Close</button>
     </div>
