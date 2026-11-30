@@ -7,27 +7,37 @@ var users = {};
 // Checks if a user is in the local cache, returns true if user is found in cache, false if not
 // If the user is in the cache, the callback is called with exists to set their bp status
 async function check_storage(username, context, callback) {
+    const sync_result = await chrome.storage.sync.get(["bp_orphan_enabled", "bp_additional_users"]);
     if (username === "orphan_account") {
-        const result = await chrome.storage.sync.get(["bp_orphan_enabled"]);
-        const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
-        console.log(`orphan_bp_enabled: ${orphan_bp_enabled}`);
+        const orphan_bp_enabled = sync_result.hasOwnProperty("bp_orphan_enabled")
+            ? sync_result.bp_orphan_enabled
+            : false;
         callback.call(context, {exists: orphan_bp_enabled});
         return true;
     }
 
-    const result = await chrome.storage.local.get([username]);
-    if (!result.hasOwnProperty(username)) {
+    if (sync_result.hasOwnProperty("bp_additional_users")) {
+        const additional_users = sync_result.bp_additional_users;
+        if (Array.isArray(additional_users) && additional_users.includes(username.toLowerCase())) {
+            callback.call(context, { exists: true });
+            return true;
+        }
+    }
+
+    const local_result = await chrome.storage.local.get([username]);
+    if (!local_result.hasOwnProperty(username)) {
         // user not found in cache and is not orphan account, api must be checked
         return false;
     }
 
-    if (result[username].age <= _1_day_ago) {
+    const cached_user = local_result[username];
+    if (cached_user.age <= _1_day_ago) {
         // cached data has expired, api must be checked
         return false;
     }
 
     // valid cached data, no need to query api
-    callback.call(context, { exists: result[username].exists });
+    callback.call(context, { exists: cached_user.exists });
     return true;
 }
 
