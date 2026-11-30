@@ -51,6 +51,5 @@ $("#additional-users").change(function() {
     const additional_users_trimmed = additional_users
         .map((user) => user.trim().toLowerCase())
         .filter((user) => user !== "");
-    console.log(additional_users_trimmed);
     chrome.storage.sync.set({ bp_additional_users: additional_users_trimmed });
 });
