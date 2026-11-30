@@ -10,9 +10,11 @@
         padding: 5px;
         min-width: 200px;
         min-height: 100px;
+        font: 1em "Verdana", sans-serif;
       }
 
       #bp-settings-content h2 {
+        font: 2em "Georgia", serif;
         margin: 0;
       }
 
@@ -24,8 +26,13 @@
         color: #999;
       }
 
-      #bp-settings input[type="submit"] {
-        margin-top: 5px;
+      #bp-settings textarea {
+        box-sizing: border-box;
+        width: 100%
+      }
+
+      #bp-settings div.bp-settings-group {
+        margin-top: 0.5rem;
       }
     </style>
     <script src="third_party/jquery-3.6.1-min.js"></script>
@@ -36,16 +43,27 @@
       <div id="bp-settings-content">
         <h2>Blanket Permission Highlighter Settings</h2>
         <form>
-          <input type="checkbox" id="enable-filter" name="enable-filter">
-          <label for="enable-filter">Enable Filtering Of Non-Blanket Permission User's Works</label><br>
-          <input type="checkbox" id="enable-minimisation" name="enable-minimisation">
-          <label for="enable-minimisation">Enable Minimisation Of Non-Blanket Permission User's Works</label><br>
-          <input type="checkbox" id="enable-orphan-bp" name="enable-orphan-bp">
-          <label for="enable-orphan-bp">Enable Treating The AO3 orphan_account As Having Blanket Permission</label><br>
-          <input type="color" id="colour" name="colour">
-          <label for="colour">Choose Highlight Colour</label><br>
-          <input type="text" id="additional-users" name="additional-users">
-          <label for="additional-users">Highlight Additional Users</label><br>
+          <div class="bp-settings-group">
+            <input type="checkbox" id="enable-filter" name="enable-filter">
+            <label for="enable-filter">Enable Filtering Of Non-Blanket Permission User's Works</label><br>
+          </div>
+          <div class="bp-settings-group">
+            <input type="checkbox" id="enable-minimisation" name="enable-minimisation">
+            <label for="enable-minimisation">Enable Minimisation Of Non-Blanket Permission User's Works</label><br>
+          </div>
+          <div class="bp-settings-group">
+            <input type="checkbox" id="enable-orphan-bp" name="enable-orphan-bp">
+            <label for="enable-orphan-bp">Enable Treating The AO3 orphan_account As Having Blanket Permission</label><br>
+          </div>
+          <div class="bp-settings-group">
+            <input type="color" id="colour" name="colour">
+            <label for="colour">Choose Highlight Colour</label><br>
+          </div>
+          <div class="bp-settings-group">
+            <label for="additional-users">Highlight Additional Users</label><br>
+            <input type="text" id="additional-users" name="additional-users">
+            <small>Enter each username on a new line, case insensitive</small>
+          </div>
         </form>
       </div>
     </div>

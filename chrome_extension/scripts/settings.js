@@ -1,15 +1,30 @@
-chrome.storage.sync.get(["bp_filtering_enabled", "bp_minimise_articles", "bp_orphan_enabled", "bp_highlight_colour"]).then((result) => {
-    const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
-    const minimise_articles = result.bp_minimise_articles !== undefined ? result.bp_minimise_articles : true;
-    const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
-    const highlight_colour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
+function getSavedOrDefault (setting, defaultSetting) {
+    if (setting !== undefined) {
+        return setting;
+    }
+    return defaultSetting;
+}
+
+chrome.storage.sync.get([
+    "bp_filtering_enabled",
+    "bp_minimise_articles",
+    "bp_orphan_enabled",
+    "bp_highlight_colour",
+    "bp_additional_users"
+]).then((result) => {
+    const filtering_enabled = getSavedOrDefault(result.bp_filtering_enabled, false);
+    const minimise_articles = getSavedOrDefault(result.bp_minimise_articles, true);
+    const orphan_bp_enabled = getSavedOrDefault(result.bp_orphan_enabled, false);
+    const highlight_colour = getSavedOrDefault(result.bp_highlight_colour, "#0f782d");
+    const additional_users = getSavedOrDefault(result.bp_additional_users, []);
 
     const checkbox_values = [filtering_enabled, minimise_articles, orphan_bp_enabled];
     const checkboxes = $("#bp-settings input[type=checkbox]");
     for (let i = 0; i < checkboxes.length; i++) {
         $(checkboxes[i]).prop("checked", checkbox_values[i]);
     }
-    $("#bp-settings input[type=color]").val(highlight_colour);
+    $("#colour").val(highlight_colour);
+    $("#additional-users").val(additional_users.join("\n"));
 });
 
 $("#enable-filter").change(function() {
@@ -24,3 +39,11 @@ $("#enable-orphan-bp").change(function() {
 $("#colour").change(function() {
     chrome.storage.sync.set({ bp_highlight_colour: $("#colour").val() });
 })
+$("#additional-users").change(function() {
+    const additional_users = $("#additional-users").val().split("\n");
+    const additional_users_trimmed = additional_users
+        .map((user) => user.trim().toLowerCase())
+        .filter((user) => user !== "");
+    console.log(additional_users_trimmed);
+    chrome.storage.sync.set({ bp_additional_users: additional_users_trimmed });
+});
