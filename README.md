@@ -17,6 +17,7 @@ Extension working
 * Native Firefox extension [here](https://addons.mozilla.org/en-GB/firefox/addon/blanket-permission-highlighter/) (Now compatible with Firefox for Android!)
 
 If you are using any other browser, follow these instructions:
+(Please note: this version of the extension is unmaintained as of 1/12/2026 - I may on a case-by-case basis fix bugs, but new features will not be added to it. For those you will need to install the native extensions linked above!)
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or [Greasemonkey](https://www.greasespot.net/)
 2. Click this [link](https://raw.githubusercontent.com/BrickGrass/Blanket-Permission-Highlighter/master/highlight.pub.user.js) to install the highlight extension
