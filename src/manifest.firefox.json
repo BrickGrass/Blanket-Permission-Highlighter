@@ -2,11 +2,17 @@
     "browser_specific_settings": {
         "gecko": {
             "id": "blanketpermissionhighlighter@brickgrass.uk",
-            "strict_min_version": "109.0"
+            "strict_min_version": "109.0",
+            "data_collection_permissions": {
+                "required": ["none"]
+            }
         },
         "gecko_android": {
             "id": "blanketpermissionhighlighter@brickgrass.uk",
-            "strict_min_version": "113.0"
+            "strict_min_version": "113.0",
+            "data_collection_permissions": {
+                "required": ["none"]
+            }
         }
     }
 }
