@@ -1,7 +1,7 @@
 import argparse
 import json
 import shutil
-import sys
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +35,9 @@ def build(target: str) -> None:
     (out_dir / "manifest.json").write_text(
         json.dumps(merged, indent=2) + "\n",
         encoding="utf-8")
+
+    for fragment in out_dir.glob("manifest.*.json"):
+        fragment.unlink()
 
     timestamp = datetime.now().strftime("%H:%M:%S")
     print(f"[{timestamp}] Built {target} -> dist/{target}")
