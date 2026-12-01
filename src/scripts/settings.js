@@ -38,9 +38,9 @@ $("#enable-orphan-bp").on("change", function() {
     chrome.storage.sync.set({ bp_orphan_enabled: $("#enable-orphan-bp").is(":checked") });
 });
 $("#colour-hex").on("change", function() {
-    var new_colour = $("#colour").val();
+    var new_colour = $("#colour-hex").val();
     if (/^#([0-9A-F]{3}){1,2}$/i.test(new_colour)) {
-        chrome.storage.sync.set({ bp_highlight_colour: $("#colour").val() });
+        chrome.storage.sync.set({ bp_highlight_colour: $("#colour-hex").val() });
         $("#colour-warning").css({"display": "none"});
     } else {
         $("#colour").val("");
@@ -48,7 +48,7 @@ $("#colour-hex").on("change", function() {
     }
 })
 $("#colour-picker").on("change", function() {
-    chrome.storage.sync.set({ bp_highlight_colour: $("#colour").val() });
+    chrome.storage.sync.set({ bp_highlight_colour: $("#colour-picker").val() });
 })
 $("#additional-users").on("change", function() {
     const additional_users = $("#additional-users").val().split("\n");
