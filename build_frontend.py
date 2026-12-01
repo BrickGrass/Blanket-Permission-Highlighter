@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VALID_TARGETS = ["chrome", "firefox"]
+VALID_TARGETS = ["chrome", "firefox", "opera"]
 ROOT = Path(__file__).parent
 SRC_DIR = ROOT / "src"
 
