@@ -26,6 +26,11 @@
         color: #999;
       }
 
+      #colour-warning {
+        display: none;
+        color: red;
+      }
+
       #bp-settings textarea {
         box-sizing: border-box;
         width: 100%
@@ -37,6 +42,7 @@
     </style>
     <script src="third_party/jquery-3.6.1-min.js"></script>
     <script src="scripts/cookies.js"></script>
+    <script src="scripts/browser-detection.js"></script>
   </head>
   <body>
     <div id="bp-settings">
@@ -56,8 +62,15 @@
             <label for="enable-orphan-bp">Enable Treating The AO3 orphan_account As Having Blanket Permission</label><br>
           </div>
           <div class="bp-settings-group">
-            <input type="color" id="colour" name="colour">
-            <label for="colour">Choose Highlight Colour</label><br>
+            <div class="firefox-colour-wrapper" style="display: none">
+              <input type="text" id="colour-hex" name="colour-hex">
+              <label for="colour-hex">Enter Highlight Colour Hex Code</label><br>
+              <span id="colour-warning">Please enter a valid hex code</span>
+            </div>
+            <div class="non-firefox-colour-wrapper" style="display: none">
+              <input type="color" id="colour-picker" name="colour-picker">
+              <label for="colour-picker">Choose Highlight Colour</label><br>
+            </div>
           </div>
           <div class="bp-settings-group">
             <label for="additional-users">Highlight Additional Users</label><br>

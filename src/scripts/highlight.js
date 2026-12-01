@@ -7,7 +7,7 @@ var users = {};
 // Checks if a user is in the local cache, returns true if user is found in cache, false if not
 // If the user is in the cache, the callback is called with exists to set their bp status
 async function check_storage(username, context, callback) {
-    const sync_result = await chrome.storage.sync.get(["bp_orphan_enabled", "bp_additional_users"]);
+    const sync_result = await browser.storage.sync.get(["bp_orphan_enabled", "bp_additional_users"]);
     if (username === "orphan_account") {
         const orphan_bp_enabled = sync_result.hasOwnProperty("bp_orphan_enabled")
             ? sync_result.bp_orphan_enabled
@@ -24,7 +24,7 @@ async function check_storage(username, context, callback) {
         }
     }
 
-    const local_result = await chrome.storage.local.get([username]);
+    const local_result = await browser.storage.local.get([username]);
     if (!local_result.hasOwnProperty(username)) {
         // user not found in cache and is not orphan account, api must be checked
         return false;
@@ -54,9 +54,9 @@ async function bp_exists(username, context, callback) {
     ).done(callback).done(function(data) {
         if (storage_enabled) {
             if (data.exists) {
-                chrome.storage.local.set({ [username]: { exists: true, age: Date.now() } });
+                browser.storage.local.set({ [username]: { exists: true, age: Date.now() } });
             } else {
-                chrome.storage.local.set({ [username]: { exists: false, age: Date.now() } });
+                browser.storage.local.set({ [username]: { exists: false, age: Date.now() } });
             }
         }
     });
@@ -70,7 +70,7 @@ function bp_fetch(username, callback) {
 }
 
 async function minimise_article(article) {
-    const result = await chrome.storage.sync.get(["bp_minimise_articles"]);
+    const result = await browser.storage.sync.get(["bp_minimise_articles"]);
     const minimise_articles = result.bp_minimise_articles !== undefined ? result.bp_minimise_articles : true;
     if (!minimise_articles) {
         // Old article hiding behaviour
@@ -128,7 +128,7 @@ async function minimise_article(article) {
 
 // Highlights the username links of bp authors, and minimises/hides works based on filtering settings
 async function modify_style(data) {
-    const result = await chrome.storage.sync.get(["bp_highlight_colour", "bp_filtering_enabled"]);
+    const result = await browser.storage.sync.get(["bp_highlight_colour", "bp_filtering_enabled"]);
     const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
     const highlight_colour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
 
@@ -152,8 +152,8 @@ async function modify_style(data) {
     }
 }
 
-$(document).ready(async function() {
-    const result = await chrome.storage.sync.get(["bp_filtering_enabled", "bp_orphan_enabled"]);
+$(async function() {
+    const result = await browser.storage.sync.get(["bp_filtering_enabled", "bp_orphan_enabled"]);
     const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
     const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
 
@@ -168,8 +168,8 @@ $(document).ready(async function() {
     $("form[action='/works/search'] fieldset dl").append(ao3_search_filter_html);
 
     $("#bp_filter").prop("checked", filtering_enabled);
-    $("#bp_filter").change(function() {
-            chrome.storage.sync.set({ bp_filtering_enabled: this.checked });
+    $("#bp_filter").on("change", function() {
+            browser.storage.sync.set({ bp_filtering_enabled: this.checked });
         }
     );
 
@@ -226,12 +226,12 @@ $(document).ready(async function() {
             }
         ).done(function(data) {
             for (const un of data.exist) {
-                chrome.storage.local.set({ [un]: { exists: true, age: Date.now() } });
+                browser.storage.local.set({ [un]: { exists: true, age: Date.now() } });
                 modify_style.call({"tags": users[un]}, {"exists": un});
             }
 
             for (const un of data.dont_exist) {
-                chrome.storage.local.set({ [un]: { exists: false, age: Date.now() } });
+                browser.storage.local.set({ [un]: { exists: false, age: Date.now() } });
                 modify_style.call({"tags": users[un]}, {});
             }
         })
