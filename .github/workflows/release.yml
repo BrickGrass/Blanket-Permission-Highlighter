@@ -46,11 +46,13 @@ jobs:
         run: |
           (cd dist/chrome && zip -r ../../blanket-permission-highlighter-chrome-${{ github.ref_name }}.zip .)
           (cd dist/firefox && zip -r ../../blanket-permission-highlighter-firefox-${{ github.ref_name }}.zip .)
+          (cd dist/opera && zip -r ../../blanket-permission-highlighter-opera-${{ github.ref_name }}.zip .)
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             blanket-permission-highlighter-chrome-${{ github.ref_name }}.zip
             blanket-permission-highlighter-firefox-${{ github.ref_name }}.zip
+            blanket-permission-highlighter-opera-${{ github.ref_name }}.zip
           generate_release_notes: true
