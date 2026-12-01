@@ -23,20 +23,21 @@ chrome.storage.sync.get([
     for (let i = 0; i < checkboxes.length; i++) {
         $(checkboxes[i]).prop("checked", checkbox_values[i]);
     }
-    $("#colour").val(highlight_colour);
+    $("#colour-hex").val(highlight_colour);
+    $("#colour-picker").val(highlight_colour);
     $("#additional-users").val(additional_users.join("\n"));
 });
 
-$("#enable-filter").change(function() {
+$("#enable-filter").on("change", function() {
     chrome.storage.sync.set({ bp_filtering_enabled: $("#enable-filter").is(":checked") });
 });
-$("#enable-minimisation").change(function() {
+$("#enable-minimisation").on("change", function() {
     chrome.storage.sync.set({ bp_minimise_articles: $("#enable-minimisation").is(":checked") });
 });
-$("#enable-orphan-bp").change(function() {
+$("#enable-orphan-bp").on("change", function() {
     chrome.storage.sync.set({ bp_orphan_enabled: $("#enable-orphan-bp").is(":checked") });
 });
-$("#colour").change(function() {
+$("#colour-hex").on("change", function() {
     var new_colour = $("#colour").val();
     if (/^#([0-9A-F]{3}){1,2}$/i.test(new_colour)) {
         chrome.storage.sync.set({ bp_highlight_colour: $("#colour").val() });
@@ -46,10 +47,23 @@ $("#colour").change(function() {
         $("#colour-warning").css({"display": "initial"});
     }
 })
-$("#additional-users").change(function() {
+$("#colour-picker").on("change", function() {
+    chrome.storage.sync.set({ bp_highlight_colour: $("#colour").val() });
+})
+$("#additional-users").on("change", function() {
     const additional_users = $("#additional-users").val().split("\n");
     const additional_users_trimmed = additional_users
         .map((user) => user.trim().toLowerCase())
         .filter((user) => user !== "");
     chrome.storage.sync.set({ bp_additional_users: additional_users_trimmed });
 });
+
+$(function() {
+    if (IS_FIREFOX) {
+        $(".firefox-colour-wrapper").show();
+        $(".non-firefox-colour-wrapper").hide();
+    } else {
+        $(".non-firefox-colour-wrapper").show();
+        $(".firefox-colour-wrapper").hide();
+    }
+})

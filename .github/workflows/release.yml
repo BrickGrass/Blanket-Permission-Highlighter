@@ -1,0 +1,56 @@
+name: Build and Release Extensions
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag is on main branch
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Error: Tag $GITHUB_REF_NAME is not on the main branch."
+            exit 1
+          fi
+
+      - name: Verify tag matches manifest version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          MANIFEST_VERSION=$(jq -r '.version' manifest.base.json)
+          if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "Error: Git tag ($TAG_VERSION) does not match manifest.base.json version ($MANIFEST_VERSION)"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Build extensions
+        run: python build_frontend.py all
+
+      - name: Package zip files
+        run: |
+          (cd dist/chrome && zip -r ../../blanket-permission-highlighter-chrome-${{ github.ref_name }}.zip .)
+          (cd dist/firefox && zip -r ../../blanket-permission-highlighter-firefox-${{ github.ref_name }}.zip .)
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            blanket-permission-highlighter-chrome-${{ github.ref_name }}.zip
+            blanket-permission-highlighter-firefox-${{ github.ref_name }}.zip
+          generate_release_notes: true
