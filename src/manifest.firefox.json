@@ -14,5 +14,8 @@
                 "required": ["none"]
             }
         }
+    },
+    "background": {
+        "scripts": ["scripts/storage-cleanup-wrapper.js"]
     }
 }

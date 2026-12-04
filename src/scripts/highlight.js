@@ -1,9 +1,3 @@
-// TODO: query all settings and set up change monitoring to keep them updated?
-// Will need to see how often they're getting accessed in-code. See cookies.js for how I'd do that
-// A benefit will be that it would be possible to re-run highlighting/filtering without a page reload, but that would be a lot of work lmao
-
-var users = {};
-
 // Checks if a user is in the local cache, returns true if user is found in cache, false if not
 // If the user is in the cache, the callback is called with exists to set their bp status
 async function check_storage(username, context, callback) {
@@ -70,77 +64,23 @@ function bp_fetch(username, callback) {
 }
 
 async function minimise_article(article) {
-    const result = await browser.storage.sync.get(["bp_minimise_articles"]);
+    var result = await browser.storage.sync.get(["bp_minimise_articles"]);
     const minimise_articles = result.bp_minimise_articles !== undefined ? result.bp_minimise_articles : true;
     if (!minimise_articles) {
         // Old article hiding behaviour
-        $(article).css({display: "none"});
-        return;
+        $(article).addClass("filtered-work-old");
+    } else {
+        $(article).addClass("filtered-work");
     }
-
-    // Minimisation of articles
-    $(article).children().each(function () {
-        if ($(this).is("div.header.module")) {
-            $(this).after("<a class='bp-unhide-article' href='#' style='float: right'>Unhide non-bp work</a>")
-            $(this).css({"min-height": 0});
-
-            var article_title = $(this).children("h4.heading")[0];
-            $(article_title).css({"margin-left": 0});
-
-            var article_fandoms = $(this).children("h5.fandoms.heading")[0];
-            $(article_fandoms).css({display: "none"});
-
-            var article_req_tags = $(this).children("ul.required-tags")[0];
-            $(article_req_tags).css({display: "none"});
-
-            var article_datetime = $(this).children("p.datetime")[0];
-            $(article_datetime).css({top: 0});
-
-            return;
-        }
-
-        $(this).css({display: "none"});
-    });
-    $("a.bp-unhide-article").on("click", function (event) {
-        event.preventDefault();
-        var hidden_article = $(this).closest("li[role=article]");
-        $(hidden_article).children().each(function () {
-            if ($(this).is("div.header.module")) {
-                $(this).css({"min-height": ""});
-
-                var article_title = $(this).children("h4.heading")[0];
-                $(article_title).css({"margin-left": ""});
-
-                var article_fandoms = $(this).children("h5.fandoms.heading")[0];
-                $(article_fandoms).css({display: ""});
-
-                var article_req_tags = $(this).children("ul.required-tags")[0];
-                $(article_req_tags).css({display: ""});
-
-                var article_datetime = $(this).children("p.datetime")[0];
-                $(article_datetime).css({top: ""});
-            }
-            $(this).css({display: ""});
-        });
-        $(this).css({display: "none"});
-    });
 }
 
 // Highlights the username links of bp authors, and minimises/hides works based on filtering settings
-async function modify_style(data) {
-    const result = await browser.storage.sync.get(["bp_highlight_colour", "bp_filtering_enabled"]);
-    const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
-    const highlight_colour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
-
+function modify_style(data) {
     if (data.exists) {
         for (const tag of this.tags) {
-            $(tag).css({color: highlight_colour});
+            $(tag).addClass("highlighted-user")
         }
     } else {
-        if (!filtering_enabled) {
-            return;
-        }
-
         for (const tag of this.tags) {
             if (!($(tag).attr("rel") === "author")) {
                 continue;
@@ -152,46 +92,128 @@ async function modify_style(data) {
     }
 }
 
-$(async function() {
-    const result = await browser.storage.sync.get(["bp_filtering_enabled", "bp_orphan_enabled"]);
-    const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
-    const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
+function getStylesheet(highlight_colour, filtering_enabled) {
+    const filteringStyles = `
+        li[role=article].filtered-work .bp-unhide-article {
+            display: block;
+            float: right;
+        }
 
-    // TODO: move this to scheduled background task? It's inefficient to run this on every page load.
-    // Remove expired keys from storage
-    clear_storage();
+        li[role=article].filtered-work > div.header.module {
+            min-height: 0;
+        }
 
-    // Add filter to ao3 filter form, update cookie on every change event
+        li[role=article].filtered-work > *:not(.bp-unhide-article),
+        li[role=article].filtered-work-old,
+        li[role=article].filtered-work > div.header.module h4.heading,
+        li[role=article].filtered-work > div.header.module h5.fandoms.heading,
+        li[role=article].filtered-work > div.header.module ul.required-tags,
+        li[role=article].filtered-work > div.header.module p.datetime {
+            display: none;
+        }`;
+
+    return `
+    <style id="bpStyles">
+        a.highlighted-user {
+            color: ${highlight_colour} !important;
+        }
+
+        li[role=article] .bp-unhide-article {
+            display: none;
+        }
+
+        ${filtering_enabled ? filteringStyles : ""}
+    </style>`
+}
+
+function addUnhideArticleButtons() {
+    $("li[role=article]").each(function () {
+        $(this).children().each(function() {
+            if ($(this).is("div.header.module")) {
+                $(this).after("<a class='bp-unhide-article' href='#'>Unhide non-bp work</a>");
+                return;
+            }
+        })
+    })
+
+    $("a.bp-unhide-article").on("click", function (event) {
+        event.preventDefault();
+        var hidden_article = $(this).closest("li[role=article]");
+        $(hidden_article).removeClass("filtered-work");
+    });
+}
+
+function alterAo3FilterForm(filteringEnabled) {
     $(".filters .options > ul").append(ao3_filter_html);
     $(".filters .more.group > dl").prepend(`<dd>${ao3_filter_html}</dd>`);
     $("form[action='/bookmarks/search'] fieldset dl").append(ao3_search_filter_html);
     $("form[action='/works/search'] fieldset dl").append(ao3_search_filter_html);
 
-    $("#bp_filter").prop("checked", filtering_enabled);
+    $("#bp_filter").prop("checked", filteringEnabled);
     $("#bp_filter").on("change", function() {
             browser.storage.sync.set({ bp_filtering_enabled: this.checked });
         }
     );
+}
+
+function insertFPSListUrl() {
+    let m = window.location.href.match(user_regex);
+    if (m === null) {
+        return;
+    }
+
+    bp_fetch(m[1], function(data) {
+        if (data.message === "not found") {
+            return
+        }
+
+        $("#dashboard ul").first().append(
+            `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
+        )
+    });
+}
+
+function isArchiveUser(hrefText, fullText) {
+    const m = hrefText.match(user_regex);
+
+    if (m === null) {
+        return false;
+    }
+
+    const username = m[1];
+    const pseud = m[3];
+    if (pseud !== undefined) {
+        if (!fullText.includes(decodeURI(pseud))) {
+            return false;
+        }
+    } else {
+        if (!fullText.includes(decodeURI(username))) {
+            return false;
+        }
+    }
+
+    return username;
+}
+
+$(async function() {
+    var users = {};
+
+    const result = await browser.storage.sync.get(["bp_filtering_enabled", "bp_orphan_enabled", "bp_highlight_colour"]);
+    const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
+    const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
+    const highlight_colour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
+
+    // Insert our stylesheet - we do this dynamically so that the highlight colour can change dynamically!
+    $("head").append(getStylesheet(highlight_colour, filtering_enabled))
+
+    addUnhideArticleButtons();
+    alterAo3FilterForm(filtering_enabled);
 
     // Find all mentions of archive users by iterating all links in page
     $("a").each(function() {
-        let m = this.href.match(user_regex);
-
-      	// No match
-        if (m === null) {
+        const username = isArchiveUser(this.href, this.text);
+        if (username === false) {
             return;
-        }
-
-      	if (m[3] != undefined) {
-            // Check using specific pseudonym
-            if (!this.text.includes(decodeURI(m[3]))) {
-                return;
-            }
-        } else {
-            // No pseudonym, check using username
-            if (!this.text.includes(decodeURI(m[1]))) {
-                return;
-            }
         }
 
         // Don't highlight usernames that only appear in the kudos section
@@ -199,11 +221,10 @@ $(async function() {
             return;
         }
 
-        // Push username (not pseudonym) to list of users, no duplicates
-        if (users.hasOwnProperty(m[1])) {
-            users[m[1]].push(this);
+        if (users.hasOwnProperty(username)) {
+            users[username].push(this);
         } else {
-            users[m[1]] = [this];
+            users[username] = [this];
         }
     });
 
@@ -237,11 +258,10 @@ $(async function() {
         })
     }
 
-    // If filtering is enabled, works by Anonymous users need to be hidden
-    if (filtering_enabled && !orphan_bp_enabled) {
+    // If orphan user blanket permission is disabled, works by Anonymous users need to be hidden
+    if (!orphan_bp_enabled) {
         $("li[role=article]").each(function() {
-            let heading = $(this).find("h4.heading");
-            let text = heading.text();
+            let text = $(this).find("h4.heading").text();
             text = text.replace(/\r?\n|\r/g, " "); // remove newlines
             text = text.replace(/  +/g, " "); // multiple spaces -> single space
           	if (text.includes("by Anonymous")) {
@@ -251,37 +271,43 @@ $(async function() {
     }
 
     // check if on profile, add link to FPS List entry if so
-    let m = window.location.href.match(user_regex);
-    if (m === null) {
-        return;
-    }
-
-    bp_fetch(m[1], function(data) {
-        if (data.message === "not found") {
-            return
-        }
-
-        $("#dashboard ul").first().append(
-            `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
-        )
-    });
+    insertFPSListUrl();
 });
 
 // Highlight users in comments after they are dynamically loaded
-function check_tag(jNode) {
+waitForKeyElements("#comments_placeholder a", function(jNode) {
     var node = jNode.context;
 
-    let m = node.href.match(user_regex);
-
-    if (m === null) {
+    const username = isArchiveUser(node.href, node.text);
+    if (username === false) {
         return;
     }
 
-    if (!node.text.includes(m[1])) {
-        return;
+    bp_exists(username, {"tags": [node]}, modify_style);
+}, false);
+
+// Listen for settings changes
+browser.storage.onChanged.addListener(async (changes, area) => {
+    if (area === 'sync') {
+        for (let [key, { oldValue, newValue }] of Object.entries(changes)) {
+            console.log(
+                `Storage key "${key}" in namespace "${area}" changed.`,
+                `Old value was "${oldValue}", new value is "${newValue}".`
+            );
+
+            if (key === "bp_highlight_colour") {
+                const result = await browser.storage.sync.get(["bp_filtering_enabled"]);
+                const filteringEnabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
+                $("#bpStyles").replaceWith(getStylesheet(newValue, filteringEnabled));
+            }
+
+            if (key === "bp_filtering_enabled") {
+                const result = await browser.storage.sync.get(["bp_highlight_colour"]);
+                const highlightColour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
+                $("#bpStyles").replaceWith(getStylesheet(highlightColour, newValue));
+            }
+
+            // TODO: Make additional highlighting users happen in real time!
+        }
     }
-
-    bp_exists(m[1], {"tags": [node]}, modify_style);
-}
-
-waitForKeyElements("#comments_placeholder a", check_tag, false);
+});

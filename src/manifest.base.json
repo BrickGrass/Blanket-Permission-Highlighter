@@ -20,12 +20,11 @@
             "third_party/jquery-4.1.0-min.js",
             "third_party/waitForKeyElements.js",
             "scripts/constants.js",
-            "scripts/caching.js",
             "scripts/highlight.js"
         ],
         "matches": ["https://archiveofourown.org/*"],
         "run_at": "document_end"
     }],
-    "permissions": ["storage"],
-    "host_permissions": ["https://brickgrass.uk*"]
+    "permissions": ["storage", "alarms"],
+    "host_permissions": ["https://brickgrass.uk/*"]
 }

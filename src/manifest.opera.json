@@ -1,3 +1,6 @@
 {
-    "minimum_opera_version": "76"
+    "minimum_opera_version": "76",
+    "background": {
+        "service_worker": "scripts/storage-cleanup-wrapper.js"
+    }
 }
