@@ -17,7 +17,7 @@ const BP_SETTING_KEYS = Object.values(SETTINGS_SCHEMA).map(s => s.key);
 let cachedSettingsPromise = null;
 
 function getSettings() {
-    if (cachedSettingsPromise) {
+    if (cachedSettingsPromise !== null) {
         return cachedSettingsPromise;
     }
 
@@ -31,8 +31,47 @@ function getSettings() {
 
         return settings;
     })();
+    return cachedSettingsPromise;
+}
+
+function getDefaultSetting(key) {
+    const item = Object.values(SETTINGS_SCHEMA).filter(schemaItem => schemaItem.key === key)[0];
+    return item?.default;
 }
 
 function invalidateSettingsCache() {
     cachedSettingsPromise = null;
+}
+
+const BP_LAST_CACHE_CLEANUP = "bp_last_cache_cleanup";
+async function cleanExpiredCacheIfNeeded() {
+    const now = Date.now();
+    const result = await browser.storage.local.get(BP_LAST_CACHE_CLEANUP);
+    const lastCleanup = result[BP_LAST_CACHE_CLEANUP] ?? 0;
+
+    if (now - lastCleanup < _12_hours_ms) {
+        return;
+    }
+
+    console.log("Cleaning up expired cache keys");
+    await browser.storage.local.set({ [BP_LAST_CACHE_CLEANUP]: now });
+
+    const allCacheItems = await browser.storage.local.get();
+    const expiredKeys = [];
+
+    for (const [key, value] of Object.entries(allCacheItems)) {
+        if (key === BP_LAST_CACHE_CLEANUP) {
+            continue;
+        }
+
+        if (!value || typeof value.age !== "number" || value.age < _1_day_ago) {
+            expiredKeys.push(key);
+        }
+    }
+
+    if (expiredKeys.length > 0) {
+        await browser.storage.local.remove(expiredKeys);
+    }
+
+    console.log(`Finished cleaning up ${expiredKeys.length} expired cache keys`);
 }

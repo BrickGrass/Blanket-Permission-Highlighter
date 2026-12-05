@@ -7,6 +7,7 @@ async function populateForm() {
         $(checkboxes[i]).prop("checked", checkbox_values[i]);
     }
     $("#colour-hex").val(highlightColour);
+    $("#colour-swatch").css("background-color", highlightColour);
     $("#colour-picker").val(highlightColour);
     $("#additional-users").val(additionalUsers.join("\n"));
 }
@@ -34,16 +35,29 @@ $("#enable-orphan-bp").on("change", function() {
 });
 $("#colour-hex").on("change", function() {
     var new_colour = $("#colour-hex").val();
+    if (!new_colour.startsWith("#")) {
+        new_colour = `#${new_colour}`;
+    }
     if (/^#([0-9A-F]{3}){1,2}$/i.test(new_colour)) {
-        chrome.storage.sync.set({ [BP_HIGHLIGHT_COLOUR]: $("#colour-hex").val() });
+        chrome.storage.sync.set({ [BP_HIGHLIGHT_COLOUR]: new_colour });
         $("#colour-warning").css({"display": "none"});
+        $("#colour-swatch").css("background-color", new_colour);
     } else {
         $("#colour").val("");
         $("#colour-warning").css({"display": "initial"});
+        $("#colour-swatch").css("background-color", "#fff");
     }
 })
 $("#colour-picker").on("change", function() {
     chrome.storage.sync.set({ [BP_HIGHLIGHT_COLOUR]: $("#colour-picker").val() });
+})
+$("#reset-colour").on("click", function() {
+    const defaultColour = getDefaultSetting(BP_HIGHLIGHT_COLOUR);
+    console.log(defaultColour);
+    chrome.storage.sync.set({ [BP_HIGHLIGHT_COLOUR]: defaultColour });
+    $("#colour-hex").val(defaultColour);
+    $("#colour-swatch").css("background-color", defaultColour);
+    $("#colour-picker").val(defaultColour);
 })
 $("#additional-users").on("change", function() {
     const additional_users = $("#additional-users").val().split("\n");

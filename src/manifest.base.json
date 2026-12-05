@@ -28,6 +28,6 @@
         "matches": ["https://archiveofourown.org/*"],
         "run_at": "document_end"
     }],
-    "permissions": ["storage", "alarms"],
+    "permissions": ["storage"],
     "host_permissions": ["https://brickgrass.uk/*"]
 }

@@ -1,6 +1,3 @@
 {
-    "minimum_chrome_version": "76",
-    "background": {
-        "service_worker": "scripts/storage-cleanup-wrapper.js"
-    }
+    "minimum_chrome_version": "76"
 }

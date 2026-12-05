@@ -39,6 +39,12 @@
       #bp-settings div.bp-settings-group {
         margin-top: 0.5rem;
       }
+
+      #colour-swatch {
+        display: inline-block;
+        width: 1rem;
+        height: 1rem;
+      }
     </style>
     <script src="third_party/browser-polyfill-0.12.0.min.js"></script>
     <script src="third_party/jquery-4.1.0-min.js"></script>
@@ -64,6 +70,7 @@
           </div>
           <div class="bp-settings-group">
             <div class="firefox-colour-wrapper" style="display: none">
+              <span id="colour-swatch" title="Current highlight colour"></span>
               <input type="text" id="colour-hex" name="colour-hex">
               <label for="colour-hex">Enter Highlight Colour Hex Code</label><br>
               <span id="colour-warning">Please enter a valid hex code</span>
@@ -72,6 +79,9 @@
               <input type="color" id="colour-picker" name="colour-picker">
               <label for="colour-picker">Choose Highlight Colour</label><br>
             </div>
+          </div>
+          <div class="bp-settings-group">
+            <button type="button" id="reset-colour">Reset Highlight Colour</button>
           </div>
           <div class="bp-settings-group">
             <label for="additional-users">Highlight Additional Users</label><br>

@@ -1,74 +1,89 @@
-async function minimiseArticle(article) {
-    const { minimiseArticles } = await getSettings();
-    if (!minimiseArticles) {
-        // Old article hiding behaviour
-        $(article).addClass("filtered-work-old");
+// Highlights the username links of bp authors, and minimises/hides works based on filtering settings
+async function modifyStyle(exists, tags) {
+    for (const tag of tags) {
+        $(tag).toggleClass("highlighted-user", exists);
+
+        if ($(tag).attr("rel") === "author") {
+            const article = $(tag).closest("li[role=article]");
+            await updateArticleVisibility(article);
+        }
+    }
+}
+
+function isAnonymous(article) {
+    text = $(article).find("h4.heading").text();
+    text = text.replace(/\r?\n|\r/g, " ").replace(/  +/g, " ");
+    return text.includes("by Anonymous");
+}
+
+async function updateArticleVisibility(article) {
+    const { orphanBpEnabled } = await getSettings();
+
+    const hasHighlightedUser = $(article).find("a[rel='author'].highlighted-user").length > 0;
+
+    if (hasHighlightedUser || (isAnonymous(article) && orphanBpEnabled)) {
+        $(article).removeClass("filtered-work");
     } else {
         $(article).addClass("filtered-work");
     }
 }
 
-// Highlights the username links of bp authors, and minimises/hides works based on filtering settings
-async function modifyStyle(exists, tags) {
-    const { minimiseArticles } = await getSettings();
-    const filterClass = minimiseArticles ? "filtered-work" : "filtered-work-old";
-
-    for (const tag of tags) {
-        if (exists) {
-            $(tag).addClass("highlighted-user");
-            if ($(tag).attr("rel") === "author") {
-                $(tag).closest("li[role=article]").removeClass("filtered-work filtered-work-old");
-            }
-        } else {
-            $(tag).removeClass("highlighted-user");
-            if ($(tag).attr("rel") === "author") {
-                $(tag).closest("li[role=article]").addClass(filterClass);
-            }
+async function updateAnonymousArticles() {
+    $("li[role=article]").each(async function() {
+        if (isAnonymous(this)) {
+            await updateArticleVisibility(this);
         }
-    }
+    });
 }
 
-async function getStylesheetContents(highlight_colour, filtering_enabled) {
-    const { highlightColour, filteringEnabled } = await getSettings();
-    const filteringStyles = `
-        li[role=article].filtered-work .bp-unhide-article {
-            display: block;
-            float: right;
-        }
+async function getStylesheetContents() {
+    const { highlightColour, filteringEnabled, minimiseArticles } = await getSettings();
+    let filteringStyles = "";
+    if (filteringEnabled && minimiseArticles) {
+        filteringStyles = `
+            li[role=article].filtered-work .bp-unhide-article {
+                display: block;
+                float: right;
+            }
 
-        li[role=article].filtered-work > div.header.module {
-            min-height: 0;
-        }
+            li[role=article].filtered-work > div.header.module {
+                min-height: 0;
+            }
 
-        li[role=article].filtered-work > *:not(.bp-unhide-article),
-        li[role=article].filtered-work-old,
-        li[role=article].filtered-work > div.header.module h4.heading,
-        li[role=article].filtered-work > div.header.module h5.fandoms.heading,
-        li[role=article].filtered-work > div.header.module ul.required-tags,
-        li[role=article].filtered-work > div.header.module p.datetime {
-            display: none;
-        }`;
+            li[role=article].filtered-work > *:not(.bp-unhide-article),
+            li[role=article].filtered-work > div.header.module h4.heading,
+            li[role=article].filtered-work > div.header.module h5.fandoms.heading,
+            li[role=article].filtered-work > div.header.module ul.required-tags,
+            li[role=article].filtered-work > div.header.module p.datetime {
+                display: none;
+            }`;
+    } else if (filteringEnabled && !minimiseArticles) {
+        filteringStyles = `
+            li[role=article].filtered-work {
+                display: none;
+            }`;
+    }
 
     return `
     <style id="bpStyles">
         a.highlighted-user {
-            color: ${highlight_colour} !important;
+            color: ${highlightColour} !important;
         }
 
         li[role=article] .bp-unhide-article {
             display: none;
         }
 
-        ${filtering_enabled ? filteringStyles : ""}
+        ${filteringStyles}
     </style>`
 }
 
 async function updateStylesheet() {
-    const stylesheetContents = getStylesheetContents();
+    const stylesheetContents = await getStylesheetContents();
     if ($("#bpStyles").length < 1) {
         $("head").append(stylesheetContents);
     } else {
-        $("#bpStyles").replace(stylesheetContents);
+        $("#bpStyles").replaceWith(stylesheetContents);
     }
 }
 
@@ -105,8 +120,9 @@ async function insertFPSListUrl() {
         return;
     }
 
+    let data = null;
     try {
-        const data = await getBPUserFpslistUrl(m[1]);
+        data = await getBPUserFpslistUrl(m[1]);
     } catch (error) {
         console.error(`Could not fetch FPSList URL (if one exists) for user ${m[1]}:`, error);
         return;

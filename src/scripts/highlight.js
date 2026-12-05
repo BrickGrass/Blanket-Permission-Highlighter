@@ -19,6 +19,7 @@ function trackUserLink(linkElement) {
 }
 
 $(async function() {
+    cleanExpiredCacheIfNeeded().catch(error => console.error("Cache cleanup failed:", error));
     // Insert our stylesheet - we do this dynamically so that the highlight colour can change dynamically!
     await updateStylesheet();
     addUnhideArticleButtons();
@@ -37,7 +38,7 @@ $(async function() {
         if (hasBP === null) {
             notInCache.push(un);
         } else {
-            modifyStyle(hasBP, links);
+            await modifyStyle(hasBP, links);
         }
     }
 
@@ -49,12 +50,12 @@ $(async function() {
 
             for (const un of data.exist) {
                 cacheUpdates[un] = { exists: true, age: now };
-                modifyStyle(true, pageUsers[un]);
+                await modifyStyle(true, pageUsers[un]);
             }
 
             for (const un of data.dont_exist) {
                 cacheUpdates[un] = { exists: false, age: now };
-                modifyStyle(false, pageUsers[un]);
+                await modifyStyle(false, pageUsers[un]);
             }
 
             await browser.storage.local.set(cacheUpdates);
@@ -64,17 +65,7 @@ $(async function() {
     }
 
     // If orphan user blanket permission is disabled, works by Anonymous users need to be hidden
-    const { orphanBpEnabled } = await getSettings();
-    if (!orphanBpEnabled) {
-        $("li[role=article]").each(function() {
-            let text = $(this).find("h4.heading").text();
-            text = text.replace(/\r?\n|\r/g, " "); // remove newlines
-            text = text.replace(/  +/g, " "); // multiple spaces -> single space
-          	if (text.includes("by Anonymous")) {
-                minimiseArticle(this);
-            }
-        });
-    }
+    await updateAnonymousArticles();
 });
 
 // Highlight users in comments after they are dynamically loaded
@@ -95,7 +86,7 @@ waitForKeyElements("#comments_placeholder a", async function(jNode) {
             return;
         }
     }
-    modifyStyle(hasBP, [node]);
+    await modifyStyle(hasBP, [node]);
 }, false);
 
 // Listen for settings changes
@@ -107,12 +98,17 @@ browser.storage.onChanged.addListener(async (changes, area) => {
     invalidateSettingsCache();
     const settings = await getSettings();
 
-    if (changes[BP_HIGHLIGHT_COLOUR] || changes[BP_FILTERING_ENABLED]) {
+    if (changes[BP_HIGHLIGHT_COLOUR] || changes[BP_FILTERING_ENABLED] || changes[BP_MINIMISE_ARTICLES]) {
         await updateStylesheet();
     }
 
     if (changes[BP_FILTERING_ENABLED]) {
         $("#bp_filter").prop("checked", settings.filteringEnabled);
+    }
+
+    if (changes[BP_ORPHAN_ENABLED]) {
+        await modifyStyle(settings.orphanBpEnabled, pageUsers["orphan_account"] ?? []);
+        await updateAnonymousArticles();
     }
 
     if (changes[BP_ADDITIONAL_USERS]) {
