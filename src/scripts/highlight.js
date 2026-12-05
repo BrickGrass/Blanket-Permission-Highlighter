@@ -1,72 +1,65 @@
-// Checks if a user is in the local cache, returns true if user is found in cache, false if not
-// If the user is in the cache, the callback is called with exists to set their bp status
-async function check_storage(username, context, callback) {
-    const sync_result = await browser.storage.sync.get(["bp_orphan_enabled", "bp_additional_users"]);
-    if (username === "orphan_account") {
-        const orphan_bp_enabled = sync_result.hasOwnProperty("bp_orphan_enabled")
-            ? sync_result.bp_orphan_enabled
-            : false;
-        callback.call(context, {exists: orphan_bp_enabled});
+const pageUsers = {};
+
+// Checks if a user can be found in the local cache. If they have bp, return true.
+// If they do not have bp, return false. If they are not in the cache, return null.
+async function checkCache(username, localCache = null) {
+    const { orphanBpEnabled, additionalUsers } = await getSettings();
+
+    if (username === "orphan_account" && orphanBpEnabled) {
         return true;
     }
 
-    if (sync_result.hasOwnProperty("bp_additional_users")) {
-        const additional_users = sync_result.bp_additional_users;
-        if (Array.isArray(additional_users) && additional_users.includes(username.toLowerCase())) {
-            callback.call(context, { exists: true });
-            return true;
-        }
+    if (additionalUsers.includes(username.toLowerCase())) {
+        return true;
     }
 
-    const local_result = await browser.storage.local.get([username]);
-    if (!local_result.hasOwnProperty(username)) {
-        // user not found in cache and is not orphan account, api must be checked
-        return false;
+    const storageData = localCache ?? await browser.storage.local.get(username);
+    if (!Object.hasOwn(storageData, username)) {
+        // not in cache
+        return null;
     }
 
-    const cached_user = local_result[username];
-    if (cached_user.age <= _1_day_ago) {
-        // cached data has expired, api must be checked
-        return false;
+    const cacheRecord = storageData[username];
+    if (cacheRecord.age <= _1_day_ago) {
+        // cache record has expired
+        return null;
     }
 
-    // valid cached data, no need to query api
-    callback.call(context, { exists: cached_user.exists });
-    return true;
+    return cacheRecord.exists;
 }
 
-// Checks the local cache and then the single user api endpoint to see if a user has bp
-async function bp_exists(username, context, callback) {
-    const in_storage = await check_storage(username, context, callback)
-    if (in_storage) {
-        return;
+async function fetchJson(url, options = {}) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
     }
+    return await response.json();
+}
 
-    $.ajax(
-        `https://brickgrass.uk/bp_api/author_exists/${username}`,
-        {context: context}
-    ).done(callback).done(function(data) {
-        if (storage_enabled) {
-            if (data.exists) {
-                browser.storage.local.set({ [username]: { exists: true, age: Date.now() } });
-            } else {
-                browser.storage.local.set({ [username]: { exists: false, age: Date.now() } });
-            }
-        }
+// Checks the single user api endpoint to see if a user has bp
+async function checkIfUserHasBP(username) {
+    const data = await fetchJson(`${api_endpoint}/author_exists/${username}`);
+    await browser.storage.local.set({ [username]: { exists: data.exists, age: Date.now() } });
+    return data.exists;
+}
+
+// Checks the many user api endpoint to see which have bp
+async function checkIfUsersHaveBP(usernames) {
+    return await fetchJson(`${api_endpoint}/authors_exist`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({authors: usernames}),
     });
 }
 
 // Check if a user has an fpslist.org entry, returns the url if so
-function bp_fetch(username, callback) {
-    $.ajax(
-        `https://brickgrass.uk/bp_api/author_data/${username}`
-    ).done(callback);
+async function getBPUserFpslistUrl(username) {
+    return await fetchJson(`${api_endpoint}/author_data/${username}`);
 }
 
-async function minimise_article(article) {
-    var result = await browser.storage.sync.get(["bp_minimise_articles"]);
-    const minimise_articles = result.bp_minimise_articles !== undefined ? result.bp_minimise_articles : true;
-    if (!minimise_articles) {
+async function minimiseArticle(article) {
+    const { minimiseArticles } = await getSettings();
+    if (!minimiseArticles) {
         // Old article hiding behaviour
         $(article).addClass("filtered-work-old");
     } else {
@@ -75,19 +68,21 @@ async function minimise_article(article) {
 }
 
 // Highlights the username links of bp authors, and minimises/hides works based on filtering settings
-function modify_style(data) {
-    if (data.exists) {
-        for (const tag of this.tags) {
-            $(tag).addClass("highlighted-user")
-        }
-    } else {
-        for (const tag of this.tags) {
-            if (!($(tag).attr("rel") === "author")) {
-                continue;
-            }
+async function modifyStyle(exists, tags) {
+    const { minimiseArticles } = await getSettings();
+    const filterClass = minimiseArticles ? "filtered-work" : "filtered-work-old";
 
-            var article = $(tag).closest("li[role=article]");
-            minimise_article(article);
+    for (const tag of tags) {
+        if (exists) {
+            $(tag).addClass("highlighted-user");
+            if ($(tag).attr("rel") === "author") {
+                $(tag).closest("li[role=article]").removeClass("filtered-work filtered-work-old");
+            }
+        } else {
+            $(tag).removeClass("highlighted-user");
+            if ($(tag).attr("rel") === "author") {
+                $(tag).closest("li[role=article]").addClass(filterClass);
+            }
         }
     }
 }
@@ -127,23 +122,19 @@ function getStylesheet(highlight_colour, filtering_enabled) {
 }
 
 function addUnhideArticleButtons() {
-    $("li[role=article]").each(function () {
-        $(this).children().each(function() {
-            if ($(this).is("div.header.module")) {
-                $(this).after("<a class='bp-unhide-article' href='#'>Unhide non-bp work</a>");
-                return;
-            }
-        })
-    })
+    $("li[role=article] > div.header.module").after(
+        "<a class='bp-unhide-article' href='#'>Unhide non-bp work</a>"
+    );
 
-    $("a.bp-unhide-article").on("click", function (event) {
+    $(document).on("click", "a.bp-unhide-article", function(event) {
         event.preventDefault();
-        var hidden_article = $(this).closest("li[role=article]");
-        $(hidden_article).removeClass("filtered-work");
-    });
+        $(this).closest("li[role=article]").removeClass("filtered-work");
+    })
 }
 
-function alterAo3FilterForm(filteringEnabled) {
+async function alterAo3FilterForm() {
+    const { filteringEnabled } = await getSettings();
+
     $(".filters .options > ul").append(ao3_filter_html);
     $(".filters .more.group > dl").prepend(`<dd>${ao3_filter_html}</dd>`);
     $("form[action='/bookmarks/search'] fieldset dl").append(ao3_search_filter_html);
@@ -151,26 +142,26 @@ function alterAo3FilterForm(filteringEnabled) {
 
     $("#bp_filter").prop("checked", filteringEnabled);
     $("#bp_filter").on("change", function() {
-            browser.storage.sync.set({ bp_filtering_enabled: this.checked });
+            browser.storage.sync.set({ [BP_FILTERING_ENABLED]: this.checked });
         }
     );
 }
 
-function insertFPSListUrl() {
+// Add link to FPS List entry if on profile page
+async function insertFPSListUrl() {
     let m = window.location.href.match(user_regex);
     if (m === null) {
         return;
     }
 
-    bp_fetch(m[1], function(data) {
-        if (data.message === "not found") {
-            return
-        }
+    const data = await getBPUserFpslistUrl(m[1]);
+    if (data.message === "not found") {
+        return
+    }
 
-        $("#dashboard ul").first().append(
-            `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
-        )
-    });
+    $("#dashboard ul").first().append(
+        `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
+    )
 }
 
 function isArchiveUser(hrefText, fullText) {
@@ -182,132 +173,159 @@ function isArchiveUser(hrefText, fullText) {
 
     const username = m[1];
     const pseud = m[3];
-    if (pseud !== undefined) {
-        if (!fullText.includes(decodeURI(pseud))) {
-            return false;
-        }
-    } else {
-        if (!fullText.includes(decodeURI(username))) {
-            return false;
-        }
+
+    const targetName = pseud !== undefined ? pseud : username;
+    if (!fullText.includes(decodeURI(targetName))) {
+        return false;
     }
 
+    return username.toLowerCase();
+}
+
+function trackUserLink(linkElement) {
+    const username = isArchiveUser(linkElement.href, linkElement.text);
+    if (username === false) {
+        return false;
+    }
+
+    // Don't highlight usernames that only appear in the kudos section
+    if ($(linkElement).parents("#kudos").length > 0) {
+        return false;
+    }
+
+    if (!Object.hasOwn(pageUsers, username)) {
+        pageUsers[username] = [];
+    }
+    pageUsers[username].push(linkElement);
     return username;
 }
 
 $(async function() {
-    var users = {};
-
-    const result = await browser.storage.sync.get(["bp_filtering_enabled", "bp_orphan_enabled", "bp_highlight_colour"]);
-    const filtering_enabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
-    const orphan_bp_enabled = result.bp_orphan_enabled !== undefined ? result.bp_orphan_enabled : false;
-    const highlight_colour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
+    const { highlightColour, filteringEnabled, orphanBpEnabled } = await getSettings();
 
     // Insert our stylesheet - we do this dynamically so that the highlight colour can change dynamically!
-    $("head").append(getStylesheet(highlight_colour, filtering_enabled))
+    $("head").append(getStylesheet(highlightColour, filteringEnabled))
 
     addUnhideArticleButtons();
-    alterAo3FilterForm(filtering_enabled);
+    await alterAo3FilterForm();
+    insertFPSListUrl();
 
-    // Find all mentions of archive users by iterating all links in page
     $("a").each(function() {
-        const username = isArchiveUser(this.href, this.text);
-        if (username === false) {
-            return;
-        }
-
-        // Don't highlight usernames that only appear in the kudos section
-        if($(this).parents("#kudos").length > 0) {
-            return;
-        }
-
-        if (users.hasOwnProperty(username)) {
-            users[username].push(this);
-        } else {
-            users[username] = [this];
-        }
-    });
+        trackUserLink(this);
+    })
 
     // Check all users found for bp
-    var not_in_storage = [];
-    for (const [un, tags] of Object.entries(users)) {
-        var in_storage = await check_storage(un, {"tags": tags}, modify_style);
-        if (!in_storage) {
-            not_in_storage.push(un);
+    const localCache = await browser.storage.local.get(Object.keys(pageUsers));
+    var notInCache = [];
+    for (const [un, links] of Object.entries(pageUsers)) {
+        const hasBP = await checkCache(un, localCache);
+        if (hasBP === null) {
+            notInCache.push(un);
+        } else {
+            modifyStyle(hasBP, links);
         }
     }
 
-    if (not_in_storage.length > 0) {
-        $.ajax(
-            "https://brickgrass.uk/bp_api/authors_exist",
-            {
-                type: "POST",
-                data: JSON.stringify({authors: not_in_storage}),
-                contentType: 'application/json'
-            }
-        ).done(function(data) {
+    if (notInCache.length > 0) {
+        try {
+            const cacheUpdates = {};
+            const now = Date.now();
+            const data = await checkIfUsersHaveBP(notInCache);
+
             for (const un of data.exist) {
-                browser.storage.local.set({ [un]: { exists: true, age: Date.now() } });
-                modify_style.call({"tags": users[un]}, {"exists": un});
+                cacheUpdates[un] = { exists: true, age: now };
+                modifyStyle(true, pageUsers[un]);
             }
 
             for (const un of data.dont_exist) {
-                browser.storage.local.set({ [un]: { exists: false, age: Date.now() } });
-                modify_style.call({"tags": users[un]}, {});
+                cacheUpdates[un] = { exists: false, age: now };
+                modifyStyle(false, pageUsers[un]);
             }
-        })
+
+            await browser.storage.local.set(cacheUpdates);
+        } catch (error) {
+            console.error("Failed to check authors!", error);
+        }
     }
 
     // If orphan user blanket permission is disabled, works by Anonymous users need to be hidden
-    if (!orphan_bp_enabled) {
+    if (!orphanBpEnabled) {
         $("li[role=article]").each(function() {
             let text = $(this).find("h4.heading").text();
             text = text.replace(/\r?\n|\r/g, " "); // remove newlines
             text = text.replace(/  +/g, " "); // multiple spaces -> single space
           	if (text.includes("by Anonymous")) {
-                minimise_article(this);
+                minimiseArticle(this);
             }
         });
     }
-
-    // check if on profile, add link to FPS List entry if so
-    insertFPSListUrl();
 });
 
 // Highlight users in comments after they are dynamically loaded
-waitForKeyElements("#comments_placeholder a", function(jNode) {
-    var node = jNode.context;
+waitForKeyElements("#comments_placeholder a", async function(jNode) {
+    var node = jNode[0];
 
-    const username = isArchiveUser(node.href, node.text);
+    const username = trackUserLink(node);
     if (username === false) {
         return;
     }
 
-    bp_exists(username, {"tags": [node]}, modify_style);
+    let hasBP = await checkCache(username);
+    if (hasBP === null) {
+        try {
+            hasBP = await checkIfUserHasBP(username);
+        } catch (error) {
+            console.error(`Error checking BP status for ${username}:`, error);
+            return;
+        }
+    }
+    modifyStyle(hasBP, [node]);
 }, false);
 
 // Listen for settings changes
 browser.storage.onChanged.addListener(async (changes, area) => {
-    if (area === 'sync') {
-        for (let [key, { oldValue, newValue }] of Object.entries(changes)) {
-            console.log(
-                `Storage key "${key}" in namespace "${area}" changed.`,
-                `Old value was "${oldValue}", new value is "${newValue}".`
-            );
+    if (area !== "sync") {
+        return;
+    }
 
-            if (key === "bp_highlight_colour") {
-                const result = await browser.storage.sync.get(["bp_filtering_enabled"]);
-                const filteringEnabled = result.bp_filtering_enabled !== undefined ? result.bp_filtering_enabled : false;
-                $("#bpStyles").replaceWith(getStylesheet(newValue, filteringEnabled));
+    invalidateSettingsCache();
+    const settings = await getSettings();
+
+    if (changes[BP_HIGHLIGHT_COLOUR] || changes[BP_FILTERING_ENABLED]) {
+        $("#bpStyles").replaceWith(getStylesheet(settings.highlightColour, settings.filteringEnabled));
+    }
+
+    if (changes[BP_FILTERING_ENABLED]) {
+        $("#bp_filter").prop("checked", settings.filteringEnabled);
+    }
+
+    if (changes[BP_ADDITIONAL_USERS]) {
+        const oldUsers = new Set(changes[BP_ADDITIONAL_USERS].oldValue ?? []);
+        const newUsers = new Set(changes[BP_ADDITIONAL_USERS].newValue ?? []);
+
+        // Newly added users
+        for (const username of newUsers) {
+            if (oldUsers.has(username) || !Object.hasOwn(pageUsers, username)) {
+                continue;
             }
+            await modifyStyle(true, pageUsers[username]);
+        }
 
-            if (key === "bp_filtering_enabled") {
-                const result = await browser.storage.sync.get(["bp_highlight_colour"]);
-                const highlightColour = result.bp_highlight_colour !== undefined ? result.bp_highlight_colour : "#0f782d";
-                $("#bpStyles").replaceWith(getStylesheet(highlightColour, newValue));
+        // Removed users
+        for (const username of oldUsers) {
+            if (newUsers.has(username) || !Object.hasOwn(pageUsers, username)) {
+                continue;
             }
-
-            // TODO: Make additional highlighting users happen in real time!
+            let hasBP = await checkCache(username);
+            if (hasBP === null) {
+                try {
+                    hasBP = await checkIfUserHasBP(username);
+                } catch (error) {
+                    console.error(`Failed to re-check BP status for ${username}:`, error);
+                    continue;
+                }
+            }
+            await modifyStyle(hasBP, pageUsers[username]);
         }
     }
 });
