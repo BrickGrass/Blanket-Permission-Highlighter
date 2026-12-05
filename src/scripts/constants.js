@@ -1,6 +1,6 @@
 const _1_day_ago = Date.now() - 24 * 60 * 60 * 1000
 const user_regex = /https:\/\/archiveofourown\.org\/users\/([^/]+)(\/pseuds\/([^/]+))?/;
-const api_endpoint = "https://brickgrass.uk/bp_api/";
+const api_endpoint = "https://brickgrass.uk/bp_api";
 
 const ao3_filter_html = `
 <li>
