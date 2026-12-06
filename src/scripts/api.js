@@ -26,7 +26,7 @@ async function checkCache(username, localCache = null) {
     return cacheRecord.exists;
 }
 
-async function fetchJson(url, options = {}) {
+async function fetchJsonFromApi(url, options = {}) {
     const response = await fetch(url, options);
     if (!response.ok) {
         throw new Error(`HTTP error! Status: ${response.status}`);
@@ -36,14 +36,14 @@ async function fetchJson(url, options = {}) {
 
 // Checks the single user api endpoint to see if a user has bp
 async function checkIfUserHasBP(username) {
-    const data = await fetchJson(`${api_endpoint}/author_exists/${username}`);
+    const data = await fetchJsonFromApi(`${api_endpoint}/author_exists/${username}`);
     await browser.storage.local.set({ [username]: { exists: data.exists, age: Date.now() } });
     return data.exists;
 }
 
 // Checks the many user api endpoint to see which have bp
 async function checkIfUsersHaveBP(usernames) {
-    return await fetchJson(`${api_endpoint}/authors_exist`, {
+    return await fetchJsonFromApi(`${api_endpoint}/authors_exist`, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({authors: usernames}),
@@ -52,5 +52,5 @@ async function checkIfUsersHaveBP(usernames) {
 
 // Check if a user has an fpslist.org entry, returns the url if so
 async function getBPUserFpslistUrl(username) {
-    return await fetchJson(`${api_endpoint}/author_data/${username}`);
+    return await fetchJsonFromApi(`${api_endpoint}/author_data/${username}`);
 }

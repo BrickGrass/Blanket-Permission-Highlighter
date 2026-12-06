@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Blanket Permission highlighting
 // @namespace    https://brickgrass.uk
-// @version      2.8
+// @version      2.9
 // @description  Highlights authors on ao3 who have a blanket permission statement
 // @author       BrickGrass
 // @include      https://archiveofourown.org/*
@@ -23,59 +23,51 @@
 
 var users = {};
 
-// Checks if a user is in the local cache, returns true if user found in cache, false if not
-// If the user is in the cache, the callback is called with exists to set their bp status
-async function check_storage(username, context, callback) {
-    if (username === "orphan_account") {
-        callback.call(context, {exists: orphan_bp_enabled});
+// Checks if a user can be found in the local cache. If they have bp, return true.
+// If they do not have bp, return false. If they are not in the cache, return null.
+async function check_cache(username) {
+    if (username === "orphan_account" && orphan_bp_enabled) {
         return true;
     }
 
-    var entry = await GM.getValue(username);
-    entry = read_storage(entry);
-
-    if (entry.hasOwnProperty("exists") && entry.exists) {
-        if (entry.age > _1_day_ago) {
-            callback.call(context, {exists: true});
-            return true;
-        }
-    } else if (entry.hasOwnProperty("exists") && !entry.exists) {
-        if (entry.age > _1_day_ago) {
-            callback.call(context, {exists: false});
-            return true;
-        }
+    const entry = read_storage(await GM.getValue(username));
+    if (!entry.hasOwnProperty("exists") || !entry.hasOwnProperty("age")) {
+        // not in cache
+        return null;
     }
 
-    // user not found in cache and is not orphan account, api must be checked
-    return false;
+    if (entry.age < _1_day_ago) {
+        // cache record has expired
+        return null;
+    }
+
+    return entry.exists;
 }
 
-// Checks the local cache and then the single user api endpoint to see if a user has bp
-async function bp_exists(username, context, callback) {
-    const in_storage = await check_storage(username, context, callback)
-    if (in_storage) {
-        return;
+async function fetch_json_from_api(url, options = {}) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
     }
+    return await response.json();
+}
 
-    $.ajax(
-        `https://brickgrass.uk/bp_api/author_exists/${username}`,
-        {context: context}
-    ).done(callback).done(function(data) {
-        if (storage_enabled) {
-            if (data.exists) {
-                GM.setValue(username, JSON.stringify([true, Date.now()]));
-            } else {
-                GM.setValue(username, JSON.stringify([false, Date.now()]));
-            }
-        }
+async function check_if_user_has_bp(username) {
+    const data = await fetch_json_from_api(`https://brickgrass.uk/bp_api/author_exists/${username}`);
+    GM.setValue(username, JSON.stringify([data.exists, Date.now()]));
+    return data.exists;
+}
+
+async function check_if_users_have_bp(usernames) {
+    return await fetch_json_from_api(`https://brickgrass.uk/bp_api/authors_exist`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({authors: usernames}),
     });
 }
 
-// Check if a user has an fpslist.org entry, returns the url if so
-function bp_fetch(username, callback) {
-    $.ajax(
-        `https://brickgrass.uk/bp_api/author_data/${username}`
-    ).done(callback);
+async function get_fpslist_url(username) {
+    return await fetch_json_from_api(`https://brickgrass.uk/bp_api/author_data/${username}`);
 }
 
 function minimise_article(article) {
@@ -134,9 +126,9 @@ function minimise_article(article) {
 }
 
 // Highlights the username links of bp authors, and minimises/hides works based on filtering settings
-function modify_style(data) {
-    if (data.exists) {
-        for (const tag of this.tags) {
+function modify_style(exists, tags) {
+    if (exists) {
+        for (const tag of tags) {
             $(tag).css({color: highlight_colour});
         }
     } else {
@@ -144,7 +136,7 @@ function modify_style(data) {
             return;
         }
 
-        for (const tag of this.tags) {
+        for (const tag of tags) {
             if (!($(tag).attr("rel") === "author")) {
                 continue;
             }
@@ -227,31 +219,31 @@ $(document).ready(async function() {
     // Check all users found for bp
     var not_in_storage = [];
     for (const [un, tags] of Object.entries(users)) {
-        var in_storage = await check_storage(un, {"tags": tags}, modify_style);
-        if (!in_storage) {
+        const has_bp = await check_cache(un);
+        if (has_bp === null) {
             not_in_storage.push(un);
+        } else {
+            modify_style(has_bp, tags);
         }
     }
 
     if (not_in_storage.length > 0) {
-        $.ajax(
-            "https://brickgrass.uk/bp_api/authors_exist",
-            {
-                type: "POST",
-                data: JSON.stringify({authors: not_in_storage}),
-                contentType: 'application/json'
-            }
-        ).done(function(data) {
+        const now = Date.now();
+        try {
+            const data = await check_if_users_have_bp(not_in_storage);
+
             for (const un of data.exist) {
-                GM.setValue(un, JSON.stringify([true, Date.now()]));
-                modify_style.call({"tags": users[un]}, {"exists": un});
+                GM.setValue(un, JSON.stringify([true, now]));
+                modify_style(true, users[un]);
             }
 
             for (const un of data.dont_exist) {
-                GM.setValue(un, JSON.stringify([false, Date.now()]));
-                modify_style.call({"tags": users[un]}, {});
+                GM.setValue(un, JSON.stringify([false, now]));
+                modify_style(false, users[un]);
             }
-        })
+        } catch (error) {
+            console.error("Failed to check authors:", error);
+        }
     }
 
     // If filtering is enabled, works by Anonymous users need to be hidden
@@ -263,7 +255,6 @@ $(document).ready(async function() {
             text = text.replace(/  +/g, " "); // multiple spaces -> single space
           	if (text.includes("by Anonymous")) {
                 minimise_article(this);
-                // $(this).css({display: "none"});
             }
         });
     }
@@ -274,33 +265,38 @@ $(document).ready(async function() {
         return;
     }
 
-    bp_fetch(m[1], function(data) {
-        console.log(data);
-        if (data.message === "not found") {
-            return
-        }
+    const data = await get_fpslist_url(m[1]);
+    if (data.message === "not found") {
+        return;
+    }
 
-        $("#dashboard ul").first().append(
-            `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
-        )
-    });
+    $("#dashboard ul").first().append(
+        `<li><a href="${data.author}&target=blank">FPS List Entry</a></li>`
+    )
 });
 
 // Highlight users in comments after they are dynamically loaded
-function check_tag(jNode) {
-    var node = jNode.context;
+waitForKeyElements("#comments_placeholder a", async function(jNode) {
+    var node = jNode[0];
 
-    let m = node.href.match(user_regex);
-
+    const m = node.href.match(user_regex);
     if (m === null) {
         return;
     }
 
-    if (!node.text.includes(m[1])) {
+    const username = m[1];
+    if (!node.text.includes(username)) {
         return;
     }
 
-    bp_exists(m[1], {"tags": [node]}, modify_style);
-}
-
-waitForKeyElements("#comments_placeholder a", check_tag, false);
+    let has_bp = await check_cache(username);
+    if (has_bp === null) {
+        try {
+            has_bp = await check_if_user_has_bp(username);
+        } catch (error) {
+            console.error(`Error checking BP status for ${username}`, error);
+            return;
+        }
+    }
+    modify_style(has_bp, [node]);
+}, false);
