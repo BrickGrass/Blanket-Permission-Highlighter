@@ -147,6 +147,24 @@ function modify_style(exists, tags) {
     }
 }
 
+function is_archive_user(href_text, full_text) {
+    const m = href_text.match(user_regex);
+
+    if (m === null) {
+        return false;
+    }
+
+    const username = m[1];
+    const pseud = m[3];
+
+    const target_name = pseud !== undefined ? pseud : username;
+    if (!full_text.includes(decodeURI(target_name))) {
+        return false;
+    }
+
+    return username.toLowerCase();
+}
+
 $(document).ready(async function() {
     // Remove expired keys from storage
     clear_storage();
@@ -184,23 +202,9 @@ $(document).ready(async function() {
 
     // Find all mentions of archive users by iterating all links in page
     $("a").each(function() {
-        let m = this.href.match(user_regex);
-
-      	// No match
-        if (m === null) {
+        const username = is_archive_user(this.href, this.text)
+        if (!username) {
             return;
-        }
-
-      	if (m[3] != undefined) {
-            // Check using specific pseudonym
-            if (!this.text.includes(decodeURI(m[3]))) {
-                return;
-            }
-        } else {
-            // No pseudonym, check using username
-            if (!this.text.includes(decodeURI(m[1]))) {
-                return;
-            }
         }
 
         // Don't highlight usersnames that only appear in the kudos section
@@ -209,10 +213,10 @@ $(document).ready(async function() {
         }
 
         // Push username (not pseudonym) to list of users, no duplicates
-        if (users.hasOwnProperty(m[1])) {
-            users[m[1]].push(this);
+        if (users.hasOwnProperty(username)) {
+            users[username].push(this);
         } else {
-            users[m[1]] = [this];
+            users[username] = [this];
         }
     });
 
@@ -279,13 +283,8 @@ $(document).ready(async function() {
 waitForKeyElements("#comments_placeholder a", async function(jNode) {
     var node = jNode[0];
 
-    const m = node.href.match(user_regex);
-    if (m === null) {
-        return;
-    }
-
-    const username = m[1];
-    if (!node.text.includes(username)) {
+    const username = is_archive_user(node.href, node.text)
+    if (!username) {
         return;
     }
 
