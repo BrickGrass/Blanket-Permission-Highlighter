@@ -166,10 +166,9 @@ $(document).ready(async function() {
     }
 
     // Add filter to ao3 filter form, update cookie on every change event
-    $(".filters .options > ul").append(ao3_filter_html);
     $(".filters .more.group > dl").prepend(`<dd>${ao3_filter_html}</dd>`);
-    $("form[action='/bookmarks/search'] fieldset dl").append(ao3_search_filter_html);
-    $("form[action='/works/search'] fieldset dl").append(ao3_search_filter_html);
+    $("form[action='/bookmarks/search'] fieldset dl").first().append(ao3_search_filter_html);
+    $("form[action='/works/search'] fieldset dl").first().append(ao3_search_filter_html);
 
     $("#bp_filter").prop("checked", filtering_enabled);
     $("#bp_filter").change(function() {
